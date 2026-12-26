@@ -91,34 +91,52 @@ function sidebar(){
 const toolLabels={documents:'اسناد پروژه',git:'Git · خواندن',context7:'Context7',mobbin:'Mobbin',figma:'Figma',playwright:'Playwright','axe-core':'axe-core',lighthouse:'Lighthouse',sentry:'Sentry',posthog:'PostHog'}
 const methods={
  context7:[['resolve-library-id','جست‌وجوی کتابخانه'],['query-docs','خواندن مستندات']],
- figma:[['get_metadata','ساختار، رنگ و تایپوگرافی'],['report','خروجی طرح از مخزن']],
+ figma:[['get_metadata','ساختار و اندازه‌های طرح'],['get_design_context','جزئیات طراحی و مؤلفه‌ها'],['report','خروجی طرح از مخزن']],
  mobbin:[['search_screens','صفحه‌ها'],['search_flows','مسیرهای کاربر'],['search_sections','بخش‌های صفحه'],['report','مرجع منتخب از مخزن']]
 }
 async function toolsPanel(){
  const states=await api('services')
- modal('<div class="stack"><h2>ابزارهای موتور</h2><p>اتصال موتور از افزونه‌های چت جداست. مجوز ورود تا زمان توقف مجری در حافظه می‌ماند.</p>'+
+ modal('<div class="stack"><h2>ابزارهای موتور</h2><p>دسترسی خواندن از طریق Codex انجام می‌شود. پس از ورود در مرورگر، وضعیت را به‌روز کن.</p>'+
  Object.entries(states).map(([name,s])=>'<div class="item"><div class="row"><bdi>'+toolLabels[name]+'</bdi>'+
- (name==='context7'?'جست‌وجوی عمومی':name==='figma'?(s.ready?'کلید خواندن تنظیم شده':'خروجی طرح از مخزن · دسترسی زنده تنظیم نشده'):s.ready?'ورود انجام شده':isLocal?button('connectTool','اتصال به '+toolLabels[name],'small',name):'ورود از پنل محلی')+
+ (name==='context7'?'جست‌وجوی عمومی':s.rest?'دسترسی خواندن با کلید محلی':s.ready?'متصل · خواندن':isLocal?button('connectTool',s.pending?'ادامهٔ ورود':('اتصال به '+toolLabels[name]),'small',name):'ورود از پنل محلی')+
  '</div><div id="service-'+name+'"></div></div>').join('')+
- '<small>Playwright روی فایل‌های انتخابی و پیشنهاد همان مرحله اجرا می‌شود. گزارش‌های axe-core، Lighthouse، Sentry و PostHog از مخزن خصوصی خود پروژه خوانده می‌شوند.</small>'+button('tools','به‌روزرسانی وضعیت')+'</div>')
+ '<small>Playwright روی فایل‌های انتخابی و پیشنهاد همان مرحله اجرا می‌شود. در نقش‌های تست، axe-core دسترسی‌پذیری را می‌سنجد. گزارش‌های Lighthouse، Sentry و PostHog از مخزن خصوصی خود پروژه خوانده می‌شوند.</small>'+button('tools','به‌روزرسانی وضعیت')+'</div>')
 }
 function toolFields(r){
  const names=r.tools||['documents']
  const lookup=names.filter(k=>!['documents','playwright','git'].includes(k))
  const options=lookup.flatMap(k=>(methods[k]||[['report','گزارش مخزن']]).map(([op,label])=>'<option value="'+k+'/'+op+'">'+toolLabels[k]+' · '+label+'</option>'))
- const toolUI=options.length?'<details><summary>دریافت مرجع برای این مرحله</summary><div class="stack"><label class="field">ابزار و عملیات<select id="serviceMethod">'+options.join('')+'</select></label><div id="serviceInputs" class="stack"></div><small>فقط مشخصات بالا برای سرویس انتخابی ارسال می‌شود. اطلاعات خصوصی یا رمز وارد نکن. گزارش محلی از Git خوانده می‌شود.</small>'+button('lookup','دریافت و بررسی مرجع')+'<div id="sourcesFromTools" class="stack"></div></div></details>':''
- const pw=names.includes('playwright')?'<details><summary>آزمون مرورگر Playwright</summary><div class="stack"><p>یک فایل HTML و وابستگی‌های آن را از همین پروژه انتخاب کن. مرورگر فقط نسخهٔ انتخابی و تغییرات پیشنهادی را بدون شبکه اجرا می‌کند. فقط از دادهٔ آزمایشی استفاده کن.</p>'+area('browserPlan','برنامهٔ آزمون · JSON','')+'<pre class="mono">'+esc(JSON.stringify({entry:'index.html',sizes:['mobile','desktop'],steps:[{op:'click',id:'save'},{op:'text',id:'status',value:'ثبت شد'},{op:'noOverflow'}]},null,2))+'</pre><small>شناسه‌ها همان data-testid صفحه‌اند. دستورهای visible، text، fill، click و noOverflow مجازند.</small>'+check('browserConsent','اجازه اجرای محلی فایل‌های انتخابی و تغییرات پیشنهادی را در مرورگر می‌دهم.')+'</div></details>':''
- return '<small>ابزارهای مجاز · '+names.map(k=>esc(toolLabels[k])).join('، ')+'</small>'+toolUI+pw
+ const toolUI=options.length?'<details'+(p.reports?.length?' open':'')+'><summary>دریافت مرجع برای این مرحله'+(p.reports?.length?' · '+num(p.reports.length)+' گزارش در مخزن':'')+'</summary><div class="stack"><label class="field">ابزار و عملیات<select id="serviceMethod">'+options.join('')+'</select></label><div id="serviceInputs" class="stack"></div><small>فقط مشخصات بالا برای سرویس انتخابی ارسال می‌شود. اطلاعات خصوصی یا رمز وارد نکن. گزارش محلی از Git خوانده می‌شود.</small>'+button('lookup','دریافت و بررسی مرجع')+'<div id="sourcesFromTools" class="stack"></div></div></details>':''
+ const scan=names.includes('axe-core')?'<label class="check"><input type="checkbox" id="scanAxe" checked><span>بررسی دسترسی‌پذیری با axe-core · خطای جدی یا بحرانی مانع تأیید می‌شود.</span></label>':''
+ const pw=names.includes('playwright')?'<details><summary>آزمون مرورگر Playwright</summary><div class="stack"><p>یک فایل HTML و وابستگی‌های آن را از همین پروژه انتخاب کن. مرورگر فقط نسخهٔ انتخابی و تغییرات پیشنهادی را بدون شبکه اجرا می‌کند. فقط از دادهٔ آزمایشی استفاده کن.</p>'+area('browserPlan','برنامهٔ آزمون · JSON اختیاری','')+'<pre class="mono">'+esc(JSON.stringify({entry:'index.html',sizes:['mobile','desktop'],steps:[{op:'click',id:'save'},{op:'text',id:'status',value:'ثبت شد'},{op:'noOverflow'}]},null,2))+'</pre><small>اگر برنامه خالی باشد و یک HTML انتخاب شده باشد، با اجازهٔ اجرا، سرریز افقی هر سه اندازه بررسی می‌شود. شناسه‌ها همان data-testid صفحه‌اند. دستورهای visible، text، fill، click و noOverflow مجازند.</small>'+scan+check('browserConsent','اجازه اجرای محلی فایل‌های انتخابی و تغییرات پیشنهادی را در مرورگر می‌دهم.')+'</div></details>':''
+ const tips=r.advice?.length?'<details><summary>چه وقت از این ابزارها استفاده کنیم؟</summary>'+r.advice.map(v=>'<p><bdi>'+esc(toolLabels[v.tool])+'</bdi> · '+esc(v.when)+'</p>').join('')+'</details>':''
+ return '<small>ابزارهای مجاز · '+names.map(k=>esc(toolLabels[k])).join('، ')+'</small>'+tips+toolUI+pw
 }
 function serviceInputs(){
  const [service,method]=val('serviceMethod').split('/')
  const keys=method==='report'?['path']:service==='context7'?(method==='resolve-library-id'?['libraryName','query']:['libraryId','query']):service==='figma'?['fileKey','nodeId']:service==='mobbin'?['query']:['path']
  const map={libraryName:'نام کتابخانه',libraryId:'شناسهٔ کتابخانه',query:'پرس‌وجوی عمومی',fileKey:'کلید فایل Figma',nodeId:'شناسهٔ گره مانند 1:2',path:'مسیر گزارش پالایش‌شده در مخزن'}
+ const matches=(p.reports||[]).filter(f=>f.startsWith('reports/'+service+'/'))
  $('#serviceInputs').innerHTML=keys.map(k=>input('arg-'+k,map[k],k==='path'?'reports/'+service+'/summary.json':'')).join('')
+ if(method==='report'&&matches.length){
+  $('#arg-path').setAttribute('list','reportList')
+  $('#arg-path').value=matches[0]
+  $('#serviceInputs').insertAdjacentHTML('beforeend','<datalist id="reportList">'+matches.map(f=>'<option value="'+esc(f)+'"></option>').join('')+'</datalist>')
+ }
 }
 function getBrowserPlan(){
- if(!val('browserPlan'))return
- try{return JSON.parse(val('browserPlan'))}catch{throw Error('ساختار برنامهٔ آزمون مرورگر معتبر نیست.')}
+ const raw=val('browserPlan')
+ if(!raw&&!yes('browserConsent'))return
+ let plan
+ if(!raw){
+  const html=[...selected].filter(f=>f.endsWith('.html'))
+  if(html.length!==1)throw Error('برای آزمون پیش‌فرض یک فایل HTML انتخاب کن یا برنامهٔ آزمون را بنویس.')
+  plan={entry:html[0],sizes:['mobile','tablet','desktop'],steps:[{op:'noOverflow'}]}
+ }else{
+  try{plan=JSON.parse(raw);if(!plan||typeof plan!=='object'||Array.isArray(plan))throw Error()}catch{throw Error('ساختار برنامهٔ آزمون مرورگر معتبر نیست.')}
+ }
+ if($('#scanAxe'))plan.accessibility=yes('scanAxe')
+ return plan
 }
 async function getMaterial(){
  const [service,method]=val('serviceMethod').split('/')
@@ -170,6 +188,9 @@ function summaryCard(report){
  const {usage,issues,result,decision}=report
  const owner=decision.owner
  const parts=['برآورد '+(usage.estimated==null?'—':num(usage.estimated)),'مصرف واقعی '+(usage.actual==null?'نامعلوم':num(usage.actual))+' توکن']
+ const refs=(report.evidence?.references||[]).map(v=>(toolLabels[v.service]||v.service)+(v.method==='report'?' (گزارش)':''))
+ if(refs.length)parts.push('منابع ورودی '+[...new Set(refs)].join('، '))
+ if(report.evidence?.checks?.length)parts.push('آزمون اجراشده '+report.evidence.checks.join('، '))
  if(issues.open.length)parts.push(num(issues.open.length)+' مدرک یا بررسی باز')
  if(issues.missingTests.length)parts.push(num(issues.missingTests.length)+' آزمون ناموفق یا اجرا نشده')
  const next={resolve:'رفع مانع',review:'بررسی و تصمیم مالک',resolve_disagreement:'تصمیم مالک دربارهٔ اختلاف',recorded:'تصمیم ثبت شد'}
@@ -212,6 +233,7 @@ function project(){
   const b=p.retry
   $('#note').value=b.note
   if($('#browserPlan')&&b.browser)$('#browserPlan').value=JSON.stringify(b.browser,null,2)
+  if($('#scanAxe'))$('#scanAxe').checked=b.browser?.accessibility!==false
   if($('#priority'))$('#priority').value=b.priority||'normal'
   if($('#reason'))$('#reason').value=b.reason
   if($('#cases')&&Array.isArray(b.cases)&&b.cases.length)$('#cases').value=JSON.stringify(b.cases,null,2)
@@ -241,7 +263,7 @@ function approval(){
  return {id:p.id,digest:p.draft.digest,action:'approve',ownerDecision:val('ownerDecision'),choice:val('choice'),initial:yes('initial'),confirm:yes('confirm'),evidence}
 }
 async function action(a,v){
- if(a==='tools')return toolsPanel()
+ if(a==='tools'){modal('<p>در حال بررسی دسترسی ابزارها…</p>');return toolsPanel()}
  if(a==='lookup')return getMaterial()
  if(a==='connectTool'){
   const d=await api('connect-service',{service:v})
