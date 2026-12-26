@@ -35,7 +35,7 @@ function modal(html){
 }
 function health(){
  const cod=app.codexTest
- $('#health').innerHTML='<button data-act="profiles">حساب‌ها</button><button data-act="monitor">پایش</button><button data-act="logout">خروج</button><button data-act="github"><i class="dot '+(app.github.ok?'good':'bad')+'"></i> GitHub</button><button data-act="codex"><i class="dot '+(cod.ok?'good':!app.codex.ok||cod.state==='failed'?'bad':'wait')+'"></i> Codex · '+(cod.ok?'آماده':cod.state==='failed'?'نیاز به بررسی':'آزمون اتصال')+'</button>'
+ $('#health').innerHTML='<button data-act="tools">ابزارها</button><button data-act="profiles">حساب‌ها</button><button data-act="monitor">پایش</button><button data-act="logout">خروج</button><button data-act="github"><i class="dot '+(app.github.ok?'good':'bad')+'"></i> GitHub</button><button data-act="codex"><i class="dot '+(cod.ok?'good':!app.codex.ok||cod.state==='failed'?'bad':'wait')+'"></i> Codex · '+(cod.ok?'آماده':cod.state==='failed'?'نیاز به بررسی':'آزمون اتصال')+'</button>'
 }
 function codex(){
  const c=app.codexTest
@@ -88,6 +88,45 @@ function sidebar(){
   return '<button class="'+(p.task===t?'current':'')+'" data-act="'+(h?'doc':'inspect')+'" data-value="'+t+'"><code>'+t+'</code>'+esc(phase(t).title)+'<i class="dot '+(h?h.status==='Approved'?'good':'':p.task===t?'wait':'')+'"></i></button>'
  }).join('')+'</details>').join('')+'</aside>'
 }
+const toolLabels={documents:'اسناد پروژه',git:'Git · خواندن',context7:'Context7',mobbin:'Mobbin',figma:'Figma',playwright:'Playwright','axe-core':'axe-core',lighthouse:'Lighthouse',sentry:'Sentry',posthog:'PostHog'}
+const methods={
+ context7:[['resolve-library-id','جست‌وجوی کتابخانه'],['query-docs','خواندن مستندات']],
+ figma:[['get_metadata','ساختار، رنگ و تایپوگرافی'],['report','خروجی طرح از مخزن']],
+ mobbin:[['search_screens','صفحه‌ها'],['search_flows','مسیرهای کاربر'],['search_sections','بخش‌های صفحه'],['report','مرجع منتخب از مخزن']]
+}
+async function toolsPanel(){
+ const states=await api('services')
+ modal('<div class="stack"><h2>ابزارهای موتور</h2><p>اتصال موتور از افزونه‌های چت جداست. مجوز ورود تا زمان توقف مجری در حافظه می‌ماند.</p>'+
+ Object.entries(states).map(([name,s])=>'<div class="item"><div class="row"><bdi>'+toolLabels[name]+'</bdi>'+
+ (name==='context7'?'جست‌وجوی عمومی':name==='figma'?(s.ready?'کلید خواندن تنظیم شده':'خروجی طرح از مخزن · دسترسی زنده تنظیم نشده'):s.ready?'ورود انجام شده':isLocal?button('connectTool','اتصال به '+toolLabels[name],'small',name):'ورود از پنل محلی')+
+ '</div><div id="service-'+name+'"></div></div>').join('')+
+ '<small>Playwright روی فایل‌های انتخابی و پیشنهاد همان مرحله اجرا می‌شود. گزارش‌های axe-core، Lighthouse، Sentry و PostHog از مخزن خصوصی خود پروژه خوانده می‌شوند.</small>'+button('tools','به‌روزرسانی وضعیت')+'</div>')
+}
+function toolFields(r){
+ const names=r.tools||['documents']
+ const lookup=names.filter(k=>!['documents','playwright','git'].includes(k))
+ const options=lookup.flatMap(k=>(methods[k]||[['report','گزارش مخزن']]).map(([op,label])=>'<option value="'+k+'/'+op+'">'+toolLabels[k]+' · '+label+'</option>'))
+ const toolUI=options.length?'<details><summary>دریافت مرجع برای این مرحله</summary><div class="stack"><label class="field">ابزار و عملیات<select id="serviceMethod">'+options.join('')+'</select></label><div id="serviceInputs" class="stack"></div><small>فقط مشخصات بالا برای سرویس انتخابی ارسال می‌شود. اطلاعات خصوصی یا رمز وارد نکن. گزارش محلی از Git خوانده می‌شود.</small>'+button('lookup','دریافت و بررسی مرجع')+'<div id="sourcesFromTools" class="stack"></div></div></details>':''
+ const pw=names.includes('playwright')?'<details><summary>آزمون مرورگر Playwright</summary><div class="stack"><p>یک فایل HTML و وابستگی‌های آن را از همین پروژه انتخاب کن. مرورگر فقط نسخهٔ انتخابی و تغییرات پیشنهادی را بدون شبکه اجرا می‌کند. فقط از دادهٔ آزمایشی استفاده کن.</p>'+area('browserPlan','برنامهٔ آزمون · JSON','')+'<pre class="mono">'+esc(JSON.stringify({entry:'index.html',sizes:['mobile','desktop'],steps:[{op:'click',id:'save'},{op:'text',id:'status',value:'ثبت شد'},{op:'noOverflow'}]},null,2))+'</pre><small>شناسه‌ها همان data-testid صفحه‌اند. دستورهای visible، text، fill، click و noOverflow مجازند.</small>'+check('browserConsent','اجازه اجرای محلی فایل‌های انتخابی و تغییرات پیشنهادی را در مرورگر می‌دهم.')+'</div></details>':''
+ return '<small>ابزارهای مجاز · '+names.map(k=>esc(toolLabels[k])).join('، ')+'</small>'+toolUI+pw
+}
+function serviceInputs(){
+ const [service,method]=val('serviceMethod').split('/')
+ const keys=method==='report'?['path']:service==='context7'?(method==='resolve-library-id'?['libraryName','query']:['libraryId','query']):service==='figma'?['fileKey','nodeId']:service==='mobbin'?['query']:['path']
+ const map={libraryName:'نام کتابخانه',libraryId:'شناسهٔ کتابخانه',query:'پرس‌وجوی عمومی',fileKey:'کلید فایل Figma',nodeId:'شناسهٔ گره مانند 1:2',path:'مسیر گزارش پالایش‌شده در مخزن'}
+ $('#serviceInputs').innerHTML=keys.map(k=>input('arg-'+k,map[k],k==='path'?'reports/'+service+'/summary.json':'')).join('')
+}
+function getBrowserPlan(){
+ if(!val('browserPlan'))return
+ try{return JSON.parse(val('browserPlan'))}catch{throw Error('ساختار برنامهٔ آزمون مرورگر معتبر نیست.')}
+}
+async function getMaterial(){
+ const [service,method]=val('serviceMethod').split('/')
+ const args=Object.fromEntries($$('#serviceInputs input').map(f=>[f.id.slice(4),f.value.trim()]))
+ const d=await api('lookup',{id:p.id,task:p.task,sha:p.sha,service,method,args,path:args.path,authorized:true})
+ const thumbnail=d.preview?'<img class="toolPreview" alt="پیش‌نمایش مرجع" src="'+esc(d.preview)+'">':''
+ $('#sourcesFromTools').insertAdjacentHTML('beforeend','<div class="item"><bdi>'+toolLabels[service]+'</bdi>'+thumbnail+'<pre>'+esc(d.excerpt)+'</pre>'+(d.key?'<label class="check"><input class="toolRef" type="checkbox" value="'+esc(d.key)+'">افزودن همین متن به ورودی ایجنت · اعتبار ۱۵ دقیقه</label>':'')+'</div>')
+}
 function setup(r){
  const auto=r.tier==='L0'
  return '<div class="pad stack">'+(p.revision?msg('اصلاح خواسته‌شده · '+p.revision,'warn'):'')+
@@ -96,7 +135,7 @@ function setup(r){
  (p.available.length?'<details><summary>افزودن فایل‌های مرتبط به زمینه · اختیاری</summary><input id="filesearch" placeholder="بخشی از مسیر فایل"><div id="sourceList"></div></details>':'')+
  '<small>فقط فایل‌هایی که انتخاب می‌کنی و مستندات مرتبط مراحل قبل به همراه توضیحات برای مدل فرستاده می‌شوند. رمز و اطلاعات حساس وارد نکن.</small>')+
  (!auto&&p.cap&&!p.revision?'<label class="field">اولویت مصرف بودجه<select id="priority"><option value="normal">عادی</option><option value="essential">ضروری</option><option value="optional">اختیاری</option></select></label>':'')+
- testForm(r)+'<h3>موارد بررسی</h3>'+r.items.map(c=>'<div class="item"><label class="check"><input type="checkbox" class="opt" data-id="'+c.id+'" '+(c.optional?'':'disabled ')+(c.optional&&p.profile==='light'&&!c.light?'':'checked')+'><span><code>'+c.id+'</code> &nbsp;'+esc(c.title)+'<small>'+esc(c.expected)+'</small></span></label></div>').join('')+
+ (auto?'':toolFields(r))+testForm(r)+'<h3>موارد بررسی</h3>'+r.items.map(c=>'<div class="item"><label class="check"><input type="checkbox" class="opt" data-id="'+c.id+'" '+(c.optional?'':'disabled ')+(c.optional&&p.profile==='light'&&!c.light?'':'checked')+'><span><code>'+c.id+'</code> &nbsp;'+esc(c.title)+'<small>'+esc(c.expected)+'</small></span></label></div>').join('')+
  (r.when||r.items.some(c=>c.optional)?input('reason','دلیل و اثر کنارگذاری، در صورت نیاز'):'')+
  (r.when?button('skip','ثبت پیشنهاد نامرتبط بودن مرحله','small'):'')+
  (auto?'':check('consent','اجازه می‌دهم زمینه انتخابی برای همین اجرا به Codex ارسال شود.')+
@@ -168,9 +207,11 @@ function project(){
  (p.error?'<div class="pad">'+msg(p.error,'err')+'</div>':'')+
  (p.draft?draft(r,p.draft):'')+
  (p.state==='Running'?'<div class="pad stack">'+msg('اجرا در جریان است. این مرحله هنوز تأیید نشده است.')+button('stop','توقف اجرا','danger')+'</div>':['Completed','Awaiting Approval','Outdated'].includes(p.state)?'':setup(r))+'</section></div>')
+ if($('#serviceInputs'))serviceInputs()
  if(p.retry?.task===p.task&&p.retry&&$('#note')){
   const b=p.retry
   $('#note').value=b.note
+  if($('#browserPlan')&&b.browser)$('#browserPlan').value=JSON.stringify(b.browser,null,2)
   if($('#priority'))$('#priority').value=b.priority||'normal'
   if($('#reason'))$('#reason').value=b.reason
   if($('#cases')&&Array.isArray(b.cases)&&b.cases.length)$('#cases').value=JSON.stringify(b.cases,null,2)
@@ -184,9 +225,11 @@ function sources(){
  const paths=p.available.filter(path=>path.toLowerCase().includes(val('filesearch').toLowerCase())).slice(0,40)
  $('#sourceList').innerHTML='<small>حداکثر ۴۰ نتیجه در هر جست‌وجو، حداکثر ۱۲ فایل انتخابی</small>'+paths.map(f=>'<label class="check"><input type="checkbox" class="src" data-path="'+esc(f)+'" '+(selected.has(f)?'checked':'')+'><bdi>'+esc(f)+'</bdi></label>').join('')
 }
-document.onchange=e=>{if(e.target.id==='disposition')$('#candidateFields').hidden=e.target.value!=='candidate';if(e.target.matches('.src')){const f=e.target.dataset.path;e.target.checked?selected.add(f):selected.delete(f)}}
+document.onchange=e=>{if(e.target.id==='serviceMethod')serviceInputs();if(e.target.id==='disposition')$('#candidateFields').hidden=e.target.value!=='candidate';if(e.target.matches('.src')){const f=e.target.dataset.path;e.target.checked?selected.add(f):selected.delete(f)}}
 function options(mode){
- return {id:p.id,task:p.task,sha:p.sha,priority:val('priority')||'normal',note:val('note'),off:$$('.opt:not(:checked)').map(e=>e.dataset.id),reason:val('reason'),consent:yes('consent'),requestCode:yes('writeCode'),cases:getCases(),sources:[...selected],mode,...(mode==='manual'?{response:val('response')}:{})}
+ const references=$$('.toolRef:checked').map(i=>i.value)
+ const browser=mode==='skip'?undefined:getBrowserPlan()
+ return {...(references.length&&mode!=='skip'?{references}:{}),browser,browserConsent:yes('browserConsent'),id:p.id,task:p.task,sha:p.sha,priority:val('priority')||'normal',note:val('note'),off:$$('.opt:not(:checked)').map(e=>e.dataset.id),reason:val('reason'),consent:yes('consent'),requestCode:yes('writeCode'),cases:getCases(),sources:[...selected],mode,...(mode==='manual'?{response:val('response')}:{})}
 }
 function approval(){
  const evidence={},n=k=>val(k)===''?null:Number(val(k))
@@ -198,6 +241,14 @@ function approval(){
  return {id:p.id,digest:p.draft.digest,action:'approve',ownerDecision:val('ownerDecision'),choice:val('choice'),initial:yes('initial'),confirm:yes('confirm'),evidence}
 }
 async function action(a,v){
+ if(a==='tools')return toolsPanel()
+ if(a==='lookup')return getMaterial()
+ if(a==='connectTool'){
+  const d=await api('connect-service',{service:v})
+  if(d.connected)return toolsPanel()
+  $('#service-'+v).innerHTML='<a target="_blank" rel="noopener noreferrer" href="'+esc(d.url)+'">ادامهٔ ورود رسمی در مرورگر ↗</a>'
+  return
+ }
  if(['login','logout','profiles','editProfile','saveProfile','probeProfile','settings','saveSettings','monitor','sync','ci'].includes(a))return extras(a,v)
  if(a==='home'||a==='reload'){if(!session)return login();history.replaceState(null,'',location.pathname);return boot()}
  if(a==='project')return openProject(v)
