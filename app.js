@@ -19,7 +19,11 @@ function toast(t){
  timer=setTimeout(()=>$('#toast').hidden=true,7000)
 }
 async function api(action,body={}){
- const response=await fetch(backend+'/api/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Orchestrator':session},body:JSON.stringify(body)}).catch(()=>{throw Error('اتصال به مجری برقرار نشد. راه‌انداز را باز کن و دسترسی اتصال محلی مرورگر را بررسی کن.')})
+ const signal=action==='session'?AbortSignal.timeout(12000):undefined
+ const response=await fetch(backend+'/api/'+action,{method:'POST',signal,headers:{'Content-Type':'application/json','X-Orchestrator':session},body:JSON.stringify(body)}).catch(()=>{
+  if(signal?.aborted)throw Error('مجری تا ۱۲ ثانیه پاسخ نداد. اجرای آن را بررسی کن و دوباره وارد شو.')
+  throw Error('اتصال به مجری برقرار نشد. راه‌انداز را باز کن و دسترسی اتصال محلی مرورگر را بررسی کن.')
+ })
  const value=await response.json()
  if(response.status===401)login(value.error)
  if(!response.ok)throw Error(value.error)
@@ -215,7 +219,7 @@ document.onclick=async e=>{
  busy=true;document.body.classList.add('busy')
  const text=b.innerHTML
  b.disabled=true
- if(['run','connect','approve','refresh','probe','skip','manual'].includes(b.dataset.act))b.textContent='در حال انجام…'
+ if(['login','run','connect','approve','refresh','probe','skip','manual'].includes(b.dataset.act))b.textContent='در حال انجام…'
  try{await action(b.dataset.act,b.dataset.value)}catch(e){toast(e.message)}
  finally{busy=false;b.disabled=false;b.innerHTML=text;document.body.classList.remove('busy')}
 }
@@ -233,12 +237,12 @@ function login(error){
  $('#pin').autocomplete='one-time-code'
  $('#pin').type='password'
  if(!isLocal&&backend.startsWith('http://127.0.0.1:')){
-  $('.signin').insertAdjacentHTML('beforeend',msg('برای ارتباط با مجری همین دستگاه، مرورگر ممکن است مجوز شبکه محلی بخواهد. اگر ارتباط برقرار نشد، پنل محلی را باز کن.')+'<a href="'+esc(backend)+'/" target="_blank" rel="noopener noreferrer">باز کردن پنل محلی ↗</a>')
+  $('.signin .field').insertAdjacentHTML('beforebegin','<div class="notice">اگر مرورگر به شبکهٔ محلی دسترسی ندارد، کد را مستقیماً در پنل محلی وارد کن.<br><a href="'+esc(backend)+'/" target="_blank" rel="noopener noreferrer">باز کردن پنل محلی ↗</a></div>')
  }
  $('#pin').onkeydown=e=>{if(e.key==='Enter')$('[data-act=login]').click()}
 }
 async function signIn(pin){
- remember(await api('session',{pin}))
+ try{remember(await api('session',{pin}))}catch(e){return login(e.message)}
  await boot()
 }
 async function entry(){
