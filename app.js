@@ -98,7 +98,7 @@ async function toolsPanel(){
  const states=await api('services')
  modal('<div class="stack"><h2>ابزارهای موتور</h2><p>دسترسی خواندن از طریق Codex انجام می‌شود. پس از ورود در مرورگر، وضعیت را به‌روز کن.</p>'+
  Object.entries(states).map(([name,s])=>'<div class="item"><div class="row"><bdi>'+toolLabels[name]+'</bdi>'+
- (name==='context7'?'جست‌وجوی عمومی':s.rest?'دسترسی خواندن با کلید محلی':s.ready?'متصل · خواندن':isLocal?button('connectTool',s.pending?'ادامهٔ ورود':('اتصال به '+toolLabels[name]),'small',name):'ورود از پنل محلی')+
+ (name==='context7'?'جست‌وجوی عمومی':s.rest?'دسترسی خواندن با کلید محلی':s.ready?(name==='mobbin'?'ورود تأیید شد · جست‌وجو با اشتراک پولی':'ورود تأیید شد · نیازمند دسترسی به فایل'):isLocal?button('connectTool',s.pending?'ادامهٔ ورود':('اتصال به '+toolLabels[name]),'small',name):'ورود از پنل محلی')+
  '</div><div id="service-'+name+'"></div></div>').join('')+
  '<small>Playwright روی فایل‌های انتخابی و پیشنهاد همان مرحله اجرا می‌شود. در نقش‌های تست، axe-core دسترسی‌پذیری را می‌سنجد. گزارش‌های Lighthouse، Sentry و PostHog از مخزن خصوصی خود پروژه خوانده می‌شوند.</small>'+button('tools','به‌روزرسانی وضعیت')+'</div>')
 }
@@ -118,6 +118,9 @@ function serviceInputs(){
  const map={libraryName:'نام کتابخانه',libraryId:'شناسهٔ کتابخانه',query:'پرس‌وجوی عمومی',fileKey:'کلید فایل Figma',nodeId:'شناسهٔ گره مانند 1:2',path:'مسیر گزارش پالایش‌شده در مخزن'}
  const matches=(p.reports||[]).filter(f=>f.startsWith('reports/'+service+'/'))
  $('#serviceInputs').innerHTML=keys.map(k=>input('arg-'+k,map[k],k==='path'?'reports/'+service+'/summary.json':'')).join('')
+ if(service==='mobbin'&&['search_screens','search_flows'].includes(method)){
+  $('#serviceInputs').insertAdjacentHTML('beforeend','<label class="field">پلتفرم<select id="arg-platform"><option value="web">وب</option><option value="ios">iOS</option></select></label>')
+ }
  if(method==='report'&&matches.length){
   $('#arg-path').setAttribute('list','reportList')
   $('#arg-path').value=matches[0]
@@ -140,7 +143,7 @@ function getBrowserPlan(){
 }
 async function getMaterial(){
  const [service,method]=val('serviceMethod').split('/')
- const args=Object.fromEntries($$('#serviceInputs input').map(f=>[f.id.slice(4),f.value.trim()]))
+ const args=Object.fromEntries($$('#serviceInputs input, #serviceInputs select').map(f=>[f.id.slice(4),f.value.trim()]))
  const d=await api('lookup',{id:p.id,task:p.task,sha:p.sha,service,method,args,path:args.path,authorized:true})
  const thumbnail=d.preview?'<img class="toolPreview" alt="پیش‌نمایش مرجع" src="'+esc(d.preview)+'">':''
  $('#sourcesFromTools').insertAdjacentHTML('beforeend','<div class="item"><bdi>'+toolLabels[service]+'</bdi>'+thumbnail+'<pre>'+esc(d.excerpt)+'</pre>'+(d.key?'<label class="check"><input class="toolRef" type="checkbox" value="'+esc(d.key)+'">افزودن همین متن به ورودی ایجنت · اعتبار ۱۵ دقیقه</label>':'')+'</div>')
