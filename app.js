@@ -88,17 +88,28 @@ function sidebar(){
   return '<button class="'+(p.task===t?'current':'')+'" data-act="'+(h?'doc':'inspect')+'" data-value="'+t+'"><code>'+t+'</code>'+esc(phase(t).title)+'<i class="dot '+(h?h.status==='Approved'?'good':'':p.task===t?'wait':'')+'"></i></button>'
  }).join('')+'</details>').join('')+'</aside>'
 }
-const toolLabels={documents:'اسناد پروژه',git:'Git · خواندن',context7:'Context7',mobbin:'Mobbin',figma:'Figma',playwright:'Playwright','axe-core':'axe-core',lighthouse:'Lighthouse',sentry:'Sentry',posthog:'PostHog'}
+const toolLabels={documents:'اسناد پروژه',git:'Git · خواندن',context7:'Context7',properui:'Proper UI',pixlpin:'Pixlpin',twentyfirst:'21st.dev',mobbin:'Mobbin',figma:'Figma',playwright:'Playwright','axe-core':'axe-core',lighthouse:'Lighthouse',sentry:'Sentry',posthog:'PostHog'}
 const methods={
+ properui:[['search_screens','ساختار صفحهٔ وب'],['search_components','اجزای رابط'],['search_sections','بخش‌های صفحه'],['search_flows','مسیرهای وب'],['report','مرجع منتخب مخزن']],
+ pixlpin:[['search_flows','مسیرهای واقعی کاربر'],['search_screens','صفحه‌های واقعی'],['report','مرجع منتخب مخزن']],
+ twentyfirst:[['find','جست‌وجوی ایده و کامپوننت'],['report','مرجع منتخب مخزن']],
  context7:[['resolve-library-id','جست‌وجوی کتابخانه'],['query-docs','خواندن مستندات']],
  figma:[['get_metadata','ساختار و اندازه‌های طرح'],['get_design_context','جزئیات طراحی و مؤلفه‌ها'],['report','خروجی طرح از مخزن']],
  mobbin:[['search_screens','صفحه‌ها'],['search_flows','مسیرهای کاربر'],['search_sections','بخش‌های صفحه'],['report','مرجع منتخب از مخزن']]
+}
+function connectionLabel(name,s){
+ if(name==='context7')return 'جست‌وجوی عمومی'
+ if(name==='properui')return 'جست‌وجوی عمومی · بدون حساب'
+ if(s.rest)return 'دسترسی خواندن با کلید محلی'
+ if(s.unavailable)return 'پاسخ سرویس دریافت نشد'
+ if(s.ready)return ({mobbin:'ورود تأیید شد · جست‌وجو با اشتراک پولی',figma:'ورود تأیید شد · نیازمند دسترسی به فایل',pixlpin:'متصل · جست‌وجوی محدود روزانه',twentyfirst:'متصل · فقط جست‌وجوی مرجع'})[name]
+ return isLocal?button('connectTool',s.pending?'ادامهٔ ورود':('اتصال به '+toolLabels[name]),'small',name):'ورود از پنل محلی'
 }
 async function toolsPanel(){
  const states=await api('services')
  modal('<div class="stack"><h2>ابزارهای موتور</h2><p>دسترسی خواندن از طریق Codex انجام می‌شود. پس از ورود در مرورگر، وضعیت را به‌روز کن.</p>'+
  Object.entries(states).map(([name,s])=>'<div class="item"><div class="row"><bdi>'+toolLabels[name]+'</bdi>'+
- (name==='context7'?'جست‌وجوی عمومی':s.rest?'دسترسی خواندن با کلید محلی':s.ready?(name==='mobbin'?'ورود تأیید شد · جست‌وجو با اشتراک پولی':'ورود تأیید شد · نیازمند دسترسی به فایل'):isLocal?button('connectTool',s.pending?'ادامهٔ ورود':('اتصال به '+toolLabels[name]),'small',name):'ورود از پنل محلی')+
+ connectionLabel(name,s)+
  '</div><div id="service-'+name+'"></div></div>').join('')+
  '<small>Playwright روی فایل‌های انتخابی و پیشنهاد همان مرحله اجرا می‌شود. در نقش‌های تست، axe-core دسترسی‌پذیری را می‌سنجد. گزارش‌های Lighthouse، Sentry و PostHog از مخزن خصوصی خود پروژه خوانده می‌شوند.</small>'+button('tools','به‌روزرسانی وضعیت')+'</div>')
 }
@@ -114,10 +125,15 @@ function toolFields(r){
 }
 function serviceInputs(){
  const [service,method]=val('serviceMethod').split('/')
- const keys=method==='report'?['path']:service==='context7'?(method==='resolve-library-id'?['libraryName','query']:['libraryId','query']):service==='figma'?['fileKey','nodeId']:service==='mobbin'?['query']:['path']
+ const keys=method==='report'?['path']:service==='context7'?(method==='resolve-library-id'?['libraryName','query']:['libraryId','query']):service==='figma'?['fileKey','nodeId']:['mobbin','pixlpin','properui','twentyfirst'].includes(service)?['query']:['path']
  const map={libraryName:'نام کتابخانه',libraryId:'شناسهٔ کتابخانه',query:'پرس‌وجوی عمومی',fileKey:'کلید فایل Figma',nodeId:'شناسهٔ گره مانند 1:2',path:'مسیر گزارش پالایش‌شده در مخزن'}
  const matches=(p.reports||[]).filter(f=>f.startsWith('reports/'+service+'/'))
  $('#serviceInputs').innerHTML=keys.map(k=>input('arg-'+k,map[k],k==='path'?'reports/'+service+'/summary.json':'')).join('')
+ if(method!=='report'&&['pixlpin','properui','twentyfirst'].includes(service)){
+  $('#arg-query').maxLength=200
+  const hint={pixlpin:'عبارت عمومی دربارهٔ مسیر یا صفحه بنویس. هر جست‌وجو از سهمیهٔ روزانهٔ حساب کم می‌کند.',properui:'ساختار یا تعامل را توصیف کن. فقط نتایج مرجع خوانده می‌شوند.',twentyfirst:'نوع کامپوننت و ویژگی بصری را بنویس. جست‌وجو کد یا طرحی منتشر نمی‌کند.'}
+  $('#serviceInputs').insertAdjacentHTML('beforeend','<small>'+hint[service]+'</small>')
+ }
  if(service==='mobbin'&&['search_screens','search_flows'].includes(method)){
   $('#serviceInputs').insertAdjacentHTML('beforeend','<label class="field">پلتفرم<select id="arg-platform"><option value="web">وب</option><option value="ios">iOS</option></select></label>')
  }
