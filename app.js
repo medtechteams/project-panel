@@ -95,6 +95,7 @@ function setup(r){
  area('note','توضیحات و تصمیم‌های این مرحله',r.id==='A03'?'مسئله، کاربر، تصمیم‌گیر، نتیجه مورد انتظار و نشانه موفقیت را بنویس.':'اطلاعات لازم یا پاسخ پرسش‌ها را بنویس.')+
  (p.available.length?'<details><summary>افزودن فایل‌های مرتبط به زمینه · اختیاری</summary><input id="filesearch" placeholder="بخشی از مسیر فایل"><div id="sourceList"></div></details>':'')+
  '<small>فقط فایل‌هایی که انتخاب می‌کنی و مستندات مرتبط مراحل قبل به همراه توضیحات برای مدل فرستاده می‌شوند. رمز و اطلاعات حساس وارد نکن.</small>')+
+ (!auto&&p.cap&&!p.revision?'<label class="field">اولویت مصرف بودجه<select id="priority"><option value="normal">عادی</option><option value="essential">ضروری</option><option value="optional">اختیاری</option></select></label>':'')+
  testForm(r)+'<h3>موارد بررسی</h3>'+r.items.map(c=>'<div class="item"><label class="check"><input type="checkbox" class="opt" data-id="'+c.id+'" '+(c.optional?'':'disabled ')+(c.optional&&p.profile==='light'&&!c.light?'':'checked')+'><span><code>'+c.id+'</code> &nbsp;'+esc(c.title)+'<small>'+esc(c.expected)+'</small></span></label></div>').join('')+
  (r.when||r.items.some(c=>c.optional)?input('reason','دلیل و اثر کنارگذاری، در صورت نیاز'):'')+
  (r.when?button('skip','ثبت پیشنهاد نامرتبط بودن مرحله','small'):'')+
@@ -105,7 +106,10 @@ function setup(r){
 function evidence(c,r){
  const t=r.items.find(i=>i.id===c.id).type,k=c.id
  return '<div class="stack">'+input(k+'src','منبع مدرک و تاریخ')+input(k+'obs','مشاهده واقعی')+
- (['review','test','client'].includes(t)?input(k+'who',t==='client'?'نام نماینده مشتری':'نام مجری مستقل'):'')+
+ (r.id==='F09'?input(k+'environment','مرورگر، نسخه و اندازهٔ صفحه'):'')+
+ (k==='F09-01'?'<small>نسخهٔ مرجع C05 · <bdi>'+esc(p.draft.designRef?.slice(0,12))+'</bdi></small>'+input(k+'reference','نشانی طرح و شناسهٔ صفحهٔ مصوب')+check(k+'compared','خروجی مرورگر با طرح و مسیر اصلی کاربر مقایسه شد.')+check(k+'yes','مقایسه روی نسخهٔ جاری موفق بود.'):'')+
+ (k==='H09-03'?'<label class="field">درس‌آموخته<select id="disposition"><option value="">انتخاب کن</option><option value="local_only">فقط در همین پروژه</option><option value="candidate">پیشنهاد برای بررسی جداگانه</option></select></label><small>این مرحله چیزی در دانش مشترک منتشر نمی‌کند.</small><div class="stack" id="candidateFields" hidden>'+input('impact','بخش‌های اثرپذیر و خطر تغییر')+input('validation','شاهد اعتبار پیشنهاد')+check('sanitized','اطلاعات خصوصی و نشانه‌های پروژه حذف شده‌اند.')+'</div>':'')+
+ (['review','test','client'].includes(t)||k==='F09-01'?input(k+'who',t==='client'?'نام نماینده مشتری':'نام مجری مستقل'):'')+
  (t==='client'&&r.id==='G08'?check(k+'yes','مشتری همین نسخه را بدون شرط باز پذیرفته است.'):'')+
  (t==='test'?check(k+'yes','تست روی همین نسخه اجرا و قبول شد.'):'')+
  (t==='zero'?input(k+'open','تعداد موارد باز','','number'):'')+
@@ -113,12 +117,35 @@ function evidence(c,r){
  (t==='match'?input(k+'expected','انتظار مصوب'):'')+
  (t==='limit'?'<select id="'+k+'op"><option value="max">سقف</option><option value="min">کف</option></select>'+input(k+'bound','حد توافق‌شده','','number')+input(k+'actual','مقدار مشاهده‌شده','','number'):'')+'</div>'
 }
+function opinion(a){
+ if(!a)return ''
+ const label={recommend:'پیشنهاد ایجنت',agree:'موافقت مستدل',challenge:'مخالفت ایجنت'}[a.position]
+ const basis={fact:'واقعیت مستند',inference:'استنباط',hypothesis:'فرضیه'}[a.basis]
+ return '<div class="item stack"><h3>'+esc(label)+' · '+esc(basis)+'</h3>'+
+ (a.ownerView?'<p>نظر مالک · '+esc(a.ownerView)+'</p>':'')+
+ '<p>دلیل · '+esc(a.reason)+'</p>'+(a.risk?msg('ریسک · '+a.risk,'warn'):'')+
+ '<p>پیشنهاد · '+esc(a.recommendation)+'</p></div>'
+}
+function summaryCard(report){
+ if(!report)return ''
+ const {usage,issues,result,decision}=report
+ const owner=decision.owner
+ const parts=['برآورد '+(usage.estimated==null?'—':num(usage.estimated)),'مصرف واقعی '+(usage.actual==null?'نامعلوم':num(usage.actual))+' توکن']
+ if(issues.open.length)parts.push(num(issues.open.length)+' مدرک یا بررسی باز')
+ if(issues.missingTests.length)parts.push(num(issues.missingTests.length)+' آزمون ناموفق یا اجرا نشده')
+ const next={resolve:'رفع مانع',review:'بررسی و تصمیم مالک',resolve_disagreement:'تصمیم مالک دربارهٔ اختلاف',recorded:'تصمیم ثبت شد'}
+ return '<div class="stack"><div class="row"><b>'+esc(next[decision.action])+'</b>'+tag(result.state)+'</div><small>'+esc(parts.join(' · '))+'</small>'+opinion(result.assessment)+
+ (owner?.ownerDecision?msg('تصمیم مالک · '+owner.ownerDecision):'')+(owner?.choice?msg('انتخاب مالک · '+owner.choice):'')+'</div>'
+}
+function metricRows(){
+ return (p.metrics||[]).map(m=>'<div class="item"><bdi>'+esc(m.stage)+'</bdi> · پذیرش بار اول '+(m.firstPassRate==null?'—':num(m.firstPass)+' از '+num(m.approved))+' · اصلاح '+num(m.revisions)+' · توقف یا خطا '+num(m.blocked)+' · تست ناموفق '+num(m.failedTests)+' · مصرف '+num(m.knownTokens)+(m.unknown?' + نامعلوم':'')+'</div>').join('')
+}
 function draft(r,d){
  const ready=p.state==='Awaiting Approval'
- return '<div class="pad stack">'+(d.code?msg(d.code,'warn'):'')+d.questions.map(q=>msg(q.text,'warn')).join('')+
+ return '<div class="pad stack">'+summaryCard(d.report)+(d.code?msg(d.code,'warn'):'')+d.questions.map(q=>msg(q.text,'warn')).join('')+
  (d.skip?msg('پیشنهاد کنارگذاری با دلیل · '+d.reason,'warn'):'')+
  (d.path?'<h3>خروجی پیشنهادی</h3><pre>'+esc(d.files[d.path])+'</pre>':'')+
- '<div class="row"><small>مجری · '+esc(d.author)+' &nbsp; / &nbsp; مصرف · '+(d.usage.total==null?'نامعلوم':num(d.usage.total))+'</small><small>مبنای اجرا · <bdi>'+esc(d.build.slice(0,12))+'</bdi></small></div>'+
+ '<div class="row"><small>مجری · '+esc(d.author)+'</small><small>مبنای اجرا · <bdi>'+esc(d.build.slice(0,12))+'</bdi></small></div>'+
  d.checks.map(c=>'<div class="item"><div class="row"><code>'+c.id+'</code>'+tag(c.status)+'</div><p>'+esc(r.items.find(v=>v.id===c.id)?.title)+'</p>'+
  (typeof c.actual==='string'?'<small>'+esc(c.actual)+'</small>':c.actual?'<details><summary>شاهد</summary><pre>'+esc(JSON.stringify(c.actual,null,2))+'</pre></details>':'')+
  (ready&&c.status==='needs_evidence'?evidence(c,r):'')+'</div>').join('')+
@@ -127,6 +154,7 @@ function draft(r,d){
  (ready? (d.data.choices?'<label>انتخاب استک با مالک<select id="choice"><option value="">انتخاب کن</option>'+d.data.choices.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select></label>':'')+
  msg('گزارش، شواهد، توضیحات و تصمیم در شاخه orchestrator/flow ذخیره می‌شوند. به‌جز ایجاد اولیه مخزن خالی، شاخه اصلی تغییر نمی‌کند.')+
  (!p.sha?check('initial','مخزن خالی است. اولین کامیت را در شاخه پیش‌فرض و شاخه فلو ایجاد کن.'):'')+
+ (d.assessment?.position==='challenge'?area('ownerDecision','تصمیم نهایی مالک با توجه به ریسک','اگر خروجی باید تغییر کند، درخواست اصلاح بده.'):'')+
  check('confirm','خروجی و شواهد این نسخه را بررسی کرده‌ام و ثبت آن‌ها را در همین پروژه تأیید می‌کنم.')+
  button('approve',d.skip?'ثبت نامرتبط بودن در GitHub':'تأیید و ثبت در GitHub','primary')+
  '<details><summary>برگرداندن برای اصلاح</summary>'+area('revision','علت و انتظار اصلاح')+button('revise','درخواست اصلاح','danger')+'</details>':'')+'</div>'
@@ -143,6 +171,7 @@ function project(){
  if(p.retry?.task===p.task&&p.retry&&$('#note')){
   const b=p.retry
   $('#note').value=b.note
+  if($('#priority'))$('#priority').value=b.priority||'normal'
   if($('#reason'))$('#reason').value=b.reason
   if($('#cases')&&Array.isArray(b.cases)&&b.cases.length)$('#cases').value=JSON.stringify(b.cases,null,2)
   if($('#writeCode'))$('#writeCode').checked=b.requestCode
@@ -155,17 +184,18 @@ function sources(){
  const paths=p.available.filter(path=>path.toLowerCase().includes(val('filesearch').toLowerCase())).slice(0,40)
  $('#sourceList').innerHTML='<small>حداکثر ۴۰ نتیجه در هر جست‌وجو، حداکثر ۱۲ فایل انتخابی</small>'+paths.map(f=>'<label class="check"><input type="checkbox" class="src" data-path="'+esc(f)+'" '+(selected.has(f)?'checked':'')+'><bdi>'+esc(f)+'</bdi></label>').join('')
 }
-document.onchange=e=>{if(e.target.matches('.src')){const f=e.target.dataset.path;e.target.checked?selected.add(f):selected.delete(f)}}
+document.onchange=e=>{if(e.target.id==='disposition')$('#candidateFields').hidden=e.target.value!=='candidate';if(e.target.matches('.src')){const f=e.target.dataset.path;e.target.checked?selected.add(f):selected.delete(f)}}
 function options(mode){
- return {id:p.id,task:p.task,sha:p.sha,note:val('note'),off:$$('.opt:not(:checked)').map(e=>e.dataset.id),reason:val('reason'),consent:yes('consent'),requestCode:yes('writeCode'),cases:getCases(),sources:[...selected],mode,...(mode==='manual'?{response:val('response')}:{})}
+ return {id:p.id,task:p.task,sha:p.sha,priority:val('priority')||'normal',note:val('note'),off:$$('.opt:not(:checked)').map(e=>e.dataset.id),reason:val('reason'),consent:yes('consent'),requestCode:yes('writeCode'),cases:getCases(),sources:[...selected],mode,...(mode==='manual'?{response:val('response')}:{})}
 }
 function approval(){
  const evidence={},n=k=>val(k)===''?null:Number(val(k))
  for(const c of p.draft.checks.filter(c=>c.status==='needs_evidence')){
   const k=c.id
-  evidence[k]={build:p.draft.build,observation:val(k+'obs'),source:val(k+'src'),person:val(k+'who'),accepted:yes(k+'yes'),passed:yes(k+'yes'),granted:yes(k+'yes'),expected:val(k+'expected'),target:val(k+'target'),until:val(k+'until')?new Date(val(k+'until')).toISOString():'',open:n(k+'open'),actual:n(k+'actual'),bound:n(k+'bound'),op:val(k+'op')}
+  const extra=k==='H09-03'?{disposition:val('disposition'),...(val('disposition')==='candidate'?{validation:val('validation'),impact:val('impact'),sanitized:yes('sanitized')}:{})}:k.startsWith('F09-')?{environment:val(k+'environment'),reference:val(k+'reference'),compared:yes(k+'compared')}:{}
+  evidence[k]={...extra,build:p.draft.build,observation:val(k+'obs'),source:val(k+'src'),person:val(k+'who'),accepted:yes(k+'yes'),passed:yes(k+'yes'),granted:yes(k+'yes'),expected:val(k+'expected'),target:val(k+'target'),until:val(k+'until')?new Date(val(k+'until')).toISOString():'',open:n(k+'open'),actual:n(k+'actual'),bound:n(k+'bound'),op:val(k+'op')}
  }
- return {id:p.id,digest:p.draft.digest,action:'approve',choice:val('choice'),initial:yes('initial'),confirm:yes('confirm'),evidence}
+ return {id:p.id,digest:p.draft.digest,action:'approve',ownerDecision:val('ownerDecision'),choice:val('choice'),initial:yes('initial'),confirm:yes('confirm'),evidence}
 }
 async function action(a,v){
  if(['login','logout','profiles','editProfile','saveProfile','probeProfile','settings','saveSettings','monitor','sync','ci'].includes(a))return extras(a,v)
@@ -179,10 +209,10 @@ async function action(a,v){
   const x=await api('attach',{name:chosen.name,account:val('account'),kind:val('kind'),profile:val('profile'),cap:Number(val('cap')||0),features:(val('features')||'FE-01').split(/[,،\s]+/)})
   $('#modal').close();return openProject(x.id)
  }
- if(a==='history')return modal('<div class="stack"><h2>تاریخچه اجرا و تصمیم</h2>'+([...p.events].reverse().map(e=>'<div class="item"><div class="row"><code>'+e.key+'</code>'+tag(e.state)+'</div><small>'+new Date(e.at).toLocaleString('fa-IR')+' · '+esc(e.reason||e.commit?.slice(0,9)||'')+'</small></div>').join('')||'رویدادی ثبت نشده.')+'</div>')
+ if(a==='history')return modal('<div class="stack"><h2>تاریخچه اجرا و تصمیم</h2><details><summary>عملکرد نقش‌ها در این پروژه</summary>'+metricRows()+'</details>'+([...p.events].reverse().map(e=>'<div class="item"><div class="row"><code>'+e.key+'</code>'+tag(e.state)+'</div><small>'+new Date(e.at).toLocaleString('fa-IR')+' · '+esc(e.reason||e.commit?.slice(0,9)||'')+(e.usage?' · مصرف '+(e.usage.total==null?'نامعلوم':num(e.usage.total))+(e.estimate?' · برآورد '+num(e.estimate):''):'')+'</small></div>').join('')||'رویدادی ثبت نشده.')+'</div>')
  if(a==='doc'){
   const d=await api('document',{id:p.id,key:v})
-  return modal('<div class="stack"><h2>'+esc(phase(v).title)+'</h2><bdi>'+esc(d.path)+'</bdi><pre>'+esc(d.doc)+'</pre><a target="_blank" rel="noopener" href="https://github.com/'+esc(p.name)+'/commit/'+d.commit+'">مشاهده کامیت و شواهد در GitHub ↗</a></div>')
+  return modal('<div class="stack"><h2>'+esc(phase(v).title)+'</h2><bdi>'+esc(d.path)+'</bdi>'+summaryCard(d.report)+'<pre>'+esc(d.doc)+'</pre><a target="_blank" rel="noopener" href="https://github.com/'+esc(p.name)+'/commit/'+d.commit+'">مشاهده کامیت و شواهد در GitHub ↗</a></div>')
  }
  if(a==='inspect'){
   if(v===p.task){$('.stage').scrollIntoView();return}
@@ -191,7 +221,7 @@ async function action(a,v){
  }
  if(a==='prompt'){
   const d=await api('prompt',options('prompt'))
-  $('#preview').innerHTML='<textarea id="prepared" readonly dir="auto"></textarea>'+button('copy','کپی متن')
+  $('#preview').innerHTML='<small>'+esc(d.tier)+' · برآورد '+num(d.estimate)+' توکن</small><textarea id="prepared" readonly dir="auto"></textarea>'+button('copy','کپی متن')
   $('#prepared').value=d.prompt;return
  }
  if(a==='copy'){await navigator.clipboard.writeText($('#prepared').value);return toast('درخواست کپی شد.')}
@@ -205,7 +235,14 @@ async function action(a,v){
   const screen=$('.work section')
   screen.insertAdjacentHTML('afterbegin','<div id="running" class="pad stack">'+msg('در حال بررسی نسخه Git و اجرای مرحله…')+button('stop','توقف اجرا','danger')+'</div>')
   scrollTo(0,0)
-  try{p=await api('start',b)}catch(e){$('#running')?.remove();throw e}
+  try{p=await api('start',b)}catch(e){
+   $('#running')?.remove()
+   if(p&&session){
+    const fresh=await api('project',{id:p.id}).catch(()=>null)
+    if(fresh&&fresh.events.length!==p.events.length){p=fresh;project()}
+   }
+   throw e
+  }
  }
  project()
 }
